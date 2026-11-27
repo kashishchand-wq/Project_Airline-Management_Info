@@ -1,75 +1,76 @@
+import os
+
 class Airport:
-    def __init__(self, code, longitude, latitude, description=""):
+    def __init__(self, code, latitude, longitude, description=""):
         self.code = code
-        self.longitude = longitude
-        self.latitude = latitude
+        self.latitude = float(latitude)
+        self.longitude = float(longitude)
         self.description = description
 
-
 def PrintAirport(airport):
-    print("Code:", airport.code)
-    print("Longitude:", airport.longitude)
-    print("Latitude:", airport.latitude)
-    print("Description:", airport.description)
-
-
-def PrintAirports(airports):
-    for airport in airports:
-        PrintAirport(airport)
-
-
-def AddAirport(airports, airport):
-    for ap in airports:
-        if ap.code == airport.code:
-            return -1
-    airports.append(airport)
-    return 0
-
-
-def RemoveAirport(airports, code):
-    for ap in airports:
-        if ap.code == code:
-            airports.remove(ap)
-            return 0
-    return -1
-
-
-def FindAirport(airports, code):
-    for ap in airports:
-        if ap.code == code:
-            return ap
-    return None
-
+    print("ICAO Code: ", airport.code)
+    print("Latitude:  ", airport.latitude)
+    print("Longitude: ", airport.longitude)
+    if airport.description:
+        print("Name:      ", airport.description)
 
 def LoadAirports(filename):
     airports = []
     try:
-        f = open(filename, "r")
-        lines = f.readlines()
-        f.close()
+        with open(filename, "r") as file:
+            for line in file:
+                parts = line.strip().split()
+                # Si línea vacía (not parts) o cabecera del archivo ("AIRP"), salta directamente a la siguiente línea sin procesarla.
+                if not parts or parts[0].upper() == "AIRP":
+                    continue
 
-        for line in lines:
-            parts = line.strip().split(maxsplit=2)
-            if len(parts) >= 2 and parts[0] != "AIRP":
-                coords = parts[1].split(",")
-                lon = float(coords[0])
-                lat = float(coords[1])
-                desc = parts[2] if len(parts) == 3 else ""
-                airports.append(Airport(parts[0], lon, lat, desc))
+                code = parts[0]
+                if len(parts) >= 2 and "," in parts[1]:
+                    try:
+                        lon_str, lat_str = parts[1].split(",")
+                        longitude = float(lon_str)
+                        latitude = float(lat_str)
+                        # Si hay palabras después de las coordenadas, las une con espacios; si no hay más palabras, deja ""
+                        description = " ".join(parts[2:]) if len(parts) > 2 else ""
+                        airports.append(Airport(code, latitude, longitude, description))
+                    except ValueError:
+                        continue
+                elif len(parts) == 3:
+                    try:
+                        latitude = float(parts[1])
+                        longitude = float(parts[2])
+                        airports.append(Airport(code, latitude, longitude))
+                    except ValueError:
+                        continue
     except FileNotFoundError:
         return []
     return airports
 
-
 def SaveAirports(airports, filename):
-    f = open(filename, "w")
-    f.write("AIRP CoordinateLongitude,Latitude Description\n")
-    for ap in airports:
-        f.write(f"{ap.code} {ap.longitude},{ap.latitude} {ap.description}\n")
-    f.close()
+    with open(filename, "w") as file:
+        file.write("AIRP CoordinateLongitude,Latitude Description\n")
+        for airport in airports:
+            desc = f" {airport.description}" if airport.description else ""
+            file.write(f"{airport.code} {airport.longitude},{airport.latitude}{desc}\n")
 
+def PrintAirports(airports):
+    for airport in airports:
+        PrintAirport(airport)
+        print("-" * 20)
 
-# test section
+def AddAirports(airports, airport):
+    airports.append(airport)
+
+def RemoveAirports(airports, code):
+    for airport in airports:
+        if airport.code == code:
+            airports.remove(airport)
+            return 0
+    return -1
+
+# Test section
 if __name__ == "__main__":
-    airports = LoadAirports("Airports.txt")
-    PrintAirports(airports)
+    folder = "OY"
+    loaded_airports = LoadAirports(os.path.join(folder, "Airports.txt"))
+    print(f"Aeropuertos cargados desde {folder}: {len(loaded_airports)}")
+    PrintAirports(loaded_airports[:3])
