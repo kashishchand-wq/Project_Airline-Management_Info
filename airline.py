@@ -1,94 +1,209 @@
+import os
 import matplotlib.pyplot as plt
-from aircraft import *
-from flight import *
-from airport import *
-
+from aircraft import Aircraft, PrintAircraft, PrintAircrafts, LoadAircrafts, SaveAircrafts, LoadAircraftsWithPositions
+from flight import Flight, PrintFlight, TimeToMinutes, LoadFlights
+from airport import Airport, PrintAirport, LoadAirports
 
 class Airline:
-    def __init__(self, name, fleet, operations, airports=[]):
-        self.name = name
-        self.fleet = fleet
-        self.operations = operations
-        self.airports = airports
+   def __init__(self, name, fleet, operations, airports=None):
+       self.name = name
+       self.fleet = fleet
+       self.operations = operations
+       if airports is not None:
+           self.airports = airports
+       else:
+           self.airports = []
 
+# Carga todos los datos de una aerolínea completa a partir de una carpeta y devuelve un objeto Airline con toda esa información reunida.
+# Esta es la función que une todas las anteriores (LoadAircraftsWithPositions, LoadFlights y LoadAirports)
+def LoadAirlineFromFolder(folder_path, position_variant="A"):
+    airline_name = os.path.basename(os.path.normpath(folder_path))
+    ac_file = os.path.join(folder_path, "Aircrafts.txt")
+    pos_file = os.path.join(folder_path, f"AircraftInitialPositions_{position_variant.upper()}.txt")
+    ops_file = os.path.join(folder_path, "Operations.txt")
+    ap_file = os.path.join(folder_path, "Airports.txt")
 
-def PrintAirline(airline):
-    print("Name:", airline.name)
-    print("Fleet:")
+    fleet = LoadAircraftsWithPositions(ac_file, pos_file)
+    operations = LoadFlights(ops_file)
+    airports = LoadAirports(ap_file)
+
+    return Airline(airline_name, fleet, operations, airports)
+
+def PrintAirline (airline):
+    print("=" * 25)
+    print("Name: ", airline.name)
+    print("=" * 25)
+
+    print("Fleet: ")
     for aircraft in airline.fleet:
         PrintAircraft(aircraft)
-    print("Operations:")
+        print("-" * 20)
+
+    print("Operations: ")
     for flight in airline.operations:
         PrintFlight(flight)
+        print("-" * 20)
 
+    print("Airports: ")
+    for airport in airline.airports:
+        PrintAirport(airport)
+        print("-" * 20)
 
-# Algorisme A: màxim 1 vol per avió
-def AssignFlightsA(airline):
-    ResetAssignments(airline.operations)
-    used_aircrafts = []
+def PlotFlights (airline):
+    hours = list(range(24))
+    flights_per_hour = [0] * 24
+    for flight in airline.operations:
+        departure = TimeToMinutes(flight.DepartureTime)
+        arrival = TimeToMinutes(flight.ArrivalTime)
+
+        # Handle flights arriving on the next day
+        if arrival <= departure:
+            arrival += 24 * 60
+
+        for hour in hours:
+            start = hour * 60
+            end = start + 60
+
+            # Check whether the flight overlaps this hour
+            if departure < end and arrival > start:
+                flights_per_hour[hour] += 1
+
+    plt.bar(hours, flights_per_hour)
+    plt.xlabel("Hour of the day")
+    plt.ylabel("Number of flights in the air")
+    plt.title("Flights in the Air per Hour")
+    plt.xticks(hours, [f"{hour:02d}:00" for hour in hours], rotation=45)
+    plt.grid(axis="y", linestyle="--", alpha=0.5)
+    plt.tight_layout()
+    plt.show()
+
+def AssignAircraftsA(airline):
+    assigned_flights = []      # Lista de asignaciones: (flight, aircraft)
+    unassigned_flights = []    # Lista de objetos Flight sin asignar
+    used_callsigns = set()     # Callsigns de aviones ya utilizados en el día
 
     for flight in airline.operations:
-        for ac in airline.fleet:
-            if ac.callsign not in used_aircrafts and ac.capacity >= flight.Passangers and ac.airport == flight.DepartureAirport:
-                flight.assigned_aircraft = ac.callsign
-                used_aircrafts.append(ac.callsign)
+        assigned = False
+        for aircraft in airline.fleet:
+            if (aircraft.callsign not in used_callsigns and
+                    aircraft.location == flight.DepartureAirport and
+                    aircraft.capacity >= flight.Passangers):
+                assigned_flights.append((flight, aircraft))
+                used_callsigns.add(aircraft.callsign)
+                assigned = True
                 break
 
-    return GetAssignedFlights(airline.operations), GetUnassignedFlights(airline.operations)
+        if not assigned:
+            unassigned_flights.append(flight)
 
+    return assigned_flights, unassigned_flights
 
-# Algorisme B: màxim 2 vols per avió i mínim 2h entre vols
-def AssignFlightsB(airline):
-    ResetAssignments(airline.operations)
+def AssignAircraftsB(airline):
+    assigned_flights = []      # Lista de parejas: [flight, aircraft]
+    unassigned_flights = []    # Lista de vuelos sin asignar
 
-    counts = []
-    airports = []
-    free_times = []
-    for ac in airline.fleet:
-        counts.append(0)
-        airports.append(ac.airport)
-        free_times.append(0)
+    # Estado temporal de cada avión para no modificar airline.fleet
+    aircraft_status = {}
+    for aircraft in airline.fleet:
+        aircraft_status[aircraft.callsign] = {
+            "flights_count": 0,
+            "current_location": aircraft.location,
+            "available_from": 0
+        }
 
-    for flight in airline.operations:
+    # Ordenamos una copia de los vuelos por hora de salida
+    sorted_flights = sorted(airline.operations, key=lambda f: TimeToMinutes(f.DepartureTime))
+
+    for flight in sorted_flights:
         dep_min = TimeToMinutes(flight.DepartureTime)
         arr_min = TimeToMinutes(flight.ArrivalTime)
-        if arr_min <= dep_min:
+        if dep_min == -1 or arr_min == -1:
+            unassigned_flights.append(flight)
+            continue
+
+        # Si el vuelo llega al día siguiente
+        if arr_min < dep_min:
             arr_min += 24 * 60
 
-        for i in range(len(airline.fleet)):
-            ac = airline.fleet[i]
-            if counts[i] < 2 and ac.capacity >= flight.Passangers and airports[i] == flight.DepartureAirport and dep_min >= free_times[i]:
-                flight.assigned_aircraft = ac.callsign
-                counts[i] += 1
-                airports[i] = flight.ArrivalAirport
-                free_times[i] = arr_min + 120
+        assigned = False
+        for aircraft in airline.fleet:
+            status = aircraft_status[aircraft.callsign]
+
+            if (status["flights_count"] < 2 and
+                    status["current_location"] == flight.DepartureAirport and
+                    aircraft.capacity >= flight.Passangers and
+                    dep_min >= status["available_from"]):
+
+                assigned_flights.append([flight, aircraft])
+                status["flights_count"] += 1
+                status["current_location"] = flight.ArrivalAirport
+                status["available_from"] = arr_min + 120  # Mínimo 2 horas (120 min) de margen
+                assigned = True
                 break
 
-    return GetAssignedFlights(airline.operations), GetUnassignedFlights(airline.operations)
+        if not assigned:
+            unassigned_flights.append(flight)
 
+    return assigned_flights, unassigned_flights
 
-def GetEndOfDayAircrafts(airline):
-    end_fleet = []
-    for ac in airline.fleet:
-        final_airport = ac.airport
-        for flight in airline.operations:
-            if flight.assigned_aircraft == ac.callsign:
-                final_airport = flight.ArrivalAirport
-        end_fleet.append(Aircraft(ac.callsign, ac.type, ac.capacity, final_airport))
-    return end_fleet
+def PrintAssignmentResults(assigned_flights, unassigned_flights, algorithm_name="ALGORITHM A"):
+    print("=" * 40)
+    print(f"ASSIGNED FLIGHTS ({algorithm_name})")
+    print("=" * 40)
+    if not assigned_flights:
+        print("None")
+    else:
+        for flight, aircraft in assigned_flights:
+            print(f"Flight {flight.ID} ({flight.DepartureAirport} -> {flight.ArrivalAirport}, "
+                  f"{flight.DepartureTime}-{flight.ArrivalTime}, {flight.Passangers} pax) "
+                  f"--> Aircraft: {aircraft.callsign} ({aircraft.type}, cap: {aircraft.capacity})")
 
+    print("\n" + "=" * 40)
+    print(f"UNASSIGNED FLIGHTS ({algorithm_name})")
+    print("=" * 40)
+    if not unassigned_flights:
+        print("None")
+    else:
+        for flight in unassigned_flights:
+            print(f"Flight {flight.ID} ({flight.DepartureAirport} -> {flight.ArrivalAirport}, "
+                  f"{flight.DepartureTime}-{flight.ArrivalTime}, {flight.Passangers} pax)")
 
-def SaveEndOfDayPositions(airline, filename):
-    end_fleet = GetEndOfDayAircrafts(airline)
-    SaveAircraftPositions(end_fleet, filename)
+# Calcula dónde acaba estacionado cada avión al terminar la jornada
+def GetEndOfDayFleet(airline, assigned_flights):
+    # 1. Inicialmente cada avión está en su aeropuerto de inicio del día
+    end_locations = {}
+    for aircraft in airline.fleet:
+        end_locations[aircraft.callsign] = aircraft.location
 
+    # 2. Actualizar ubicación con el aeropuerto de llegada del último vuelo asignado
+    for flight, aircraft in assigned_flights:
+        end_locations[aircraft.callsign] = flight.ArrivalAirport
+
+    # 3. Construir la nueva lista de objetos Aircraft sin alterar la flota actual
+    updated_fleet = []
+    for aircraft in airline.fleet:
+        new_aircraft = Aircraft(
+            aircraft.callsign,
+            aircraft.type,
+            aircraft.capacity,
+            end_locations[aircraft.callsign]
+        )
+        updated_fleet.append(new_aircraft)
+
+    return updated_fleet
+
+def SaveEndOfDayAircrafts(airline, assigned_flights, filename):
+    updated_fleet = GetEndOfDayFleet(airline, assigned_flights)
+    SaveAircrafts(updated_fleet, filename)
+    return updated_fleet
 
 def CountFlightsPerHour(flights):
     hours = list(range(24))
-    counts = [0] * 24
+    flights_per_hour = [0] * 24
     for flight in flights:
         departure = TimeToMinutes(flight.DepartureTime)
         arrival = TimeToMinutes(flight.ArrivalTime)
+
         if arrival <= departure:
             arrival += 24 * 60
 
@@ -96,103 +211,130 @@ def CountFlightsPerHour(flights):
             start = hour * 60
             end = start + 60
             if departure < end and arrival > start:
-                counts[hour] += 1
-    return counts
+                flights_per_hour[hour] += 1
 
+    return flights_per_hour
 
-def PlotFlights(airline):
+def PlotFlightComparison(airline, assigned_a, assigned_b):
     hours = list(range(24))
-    flights_per_hour = CountFlightsPerHour(airline.operations)
 
-    plt.bar(hours, flights_per_hour)
+    # Extraemos solo los objetos Flight de las parejas [flight, aircraft]
+    flights_a = [flight for flight, aircraft in assigned_a]
+    flights_b = [flight for flight, aircraft in assigned_b]
+
+    scheduled_counts = CountFlightsPerHour(airline.operations)
+    alg_a_counts = CountFlightsPerHour(flights_a)
+    alg_b_counts = CountFlightsPerHour(flights_b)
+
+    width = 0.27
+    x_scheduled = [h - width for h in hours]
+    x_alg_a = hours
+    x_alg_b = [h + width for h in hours]
+
+    plt.figure(figsize=(12, 5))
+    plt.bar(x_scheduled, scheduled_counts, width=width, label="Scheduled", color="#94a3b8")
+    plt.bar(x_alg_a, alg_a_counts, width=width, label="Algorithm A", color="#3b82f6")
+    plt.bar(x_alg_b, alg_b_counts, width=width, label="Algorithm B", color="#10b981")
+
     plt.xlabel("Hour of the day")
     plt.ylabel("Number of flights in the air")
-    plt.title("Flights in the Air per Hour")
+    plt.title(f"{airline.name} - Scheduled vs. Assigned Flights per Hour")
     plt.xticks(hours, [f"{h:02d}:00" for h in hours], rotation=45)
+    plt.legend()
+    plt.grid(axis="y", linestyle="--", alpha=0.5)
+    plt.tight_layout()
     plt.show()
 
+def PlotAircraftRoute(airline, assigned_flights, aircraft_callsign, algorithm_name="Algorithm B"):
+    selected_aircraft = None
+    for ac in airline.fleet:
+        if ac.callsign == aircraft_callsign:
+            selected_aircraft = ac
+            break
 
-def PlotFlightsComparison(airline, ax=None):
-    saved = []
-    for fl in airline.operations:
-        saved.append(fl.assigned_aircraft)
+    if selected_aircraft is None:
+        print(f"Aircraft '{aircraft_callsign}' not found in fleet.")
+        return
 
-    total_counts = CountFlightsPerHour(airline.operations)
-
-    assigned_A, _ = AssignFlightsA(airline)
-    counts_A = CountFlightsPerHour(assigned_A)
-
-    assigned_B, _ = AssignFlightsB(airline)
-    counts_B = CountFlightsPerHour(assigned_B)
-
-    for i in range(len(airline.operations)):
-        airline.operations[i].assigned_aircraft = saved[i]
-
-    hours = list(range(24))
-    show_now = (ax is None)
-    if show_now:
-        fig, ax = plt.subplots()
-
-    ax.bar([h - 0.25 for h in hours], total_counts, width=0.25, label="Scheduled")
-    ax.bar(hours, counts_A, width=0.25, label="Algorithm A")
-    ax.bar([h + 0.25 for h in hours], counts_B, width=0.25, label="Algorithm B")
-
-    ax.set_xlabel("Hour of the day")
-    ax.set_ylabel("Flights in the air")
-    ax.set_title("Flights Comparison")
-    ax.set_xticks(hours)
-    ax.set_xticklabels([f"{h:02d}:00" for h in hours], rotation=45)
-    ax.legend()
-
-    if show_now:
-        plt.show()
-
-
-def PlotAircraftRoutes(airline, callsign="ALL", ax=None):
-    show_now = (ax is None)
-    if show_now:
-        fig, ax = plt.subplots()
-
-    lons = []
-    lats = []
+    airport_coords = {}
     for ap in airline.airports:
-        lons.append(ap.longitude)
-        lats.append(ap.latitude)
-        ax.text(ap.longitude, ap.latitude, ap.code)
+        airport_coords[ap.code] = (ap.longitude, ap.latitude)
 
-    ax.scatter(lons, lats, color="gray", label="Airports")
+    ac_flights = [flight for flight, ac in assigned_flights if ac.callsign == aircraft_callsign]
 
-    for flight in airline.operations:
-        if flight.assigned_aircraft is not None:
-            if callsign == "ALL" or flight.assigned_aircraft == callsign:
-                dep = FindAirport(airline.airports, flight.DepartureAirport)
-                arr = FindAirport(airline.airports, flight.ArrivalAirport)
-                if dep is not None and arr is not None:
-                    ax.plot([dep.longitude, arr.longitude], [dep.latitude, arr.latitude], marker="o", label=flight.ID)
+    plt.figure(figsize=(9, 6))
 
-    ax.set_xlabel("Longitude")
-    ax.set_ylabel("Latitude")
-    ax.set_title("Routes: " + callsign)
-    ax.legend()
+    # 1. Dibujar todos los aeropuertos conocidos
+    for code, (lon, lat) in airport_coords.items():
+        plt.scatter(lon, lat, color="#64748b", s=60, zorder=3)
+        plt.text(lon + 0.25, lat + 0.25, code, fontsize=9, fontweight="bold", color="#1e293b")
 
-    if show_now:
-        plt.show()
+    # 2. Marcar el aeropuerto inicial del avión
+    if selected_aircraft.location in airport_coords:
+        init_lon, init_lat = airport_coords[selected_aircraft.location]
+        plt.scatter(init_lon, init_lat, color="#f59e0b", s=140, zorder=4, label=f"Start ({selected_aircraft.location})")
 
+    # 3. Dibujar cada tramo asignado con flechas
+    route_colors = ["#2563eb", "#16a34a"]
+    for idx, flight in enumerate(ac_flights):
+        dep = flight.DepartureAirport
+        arr = flight.ArrivalAirport
+        if dep in airport_coords and arr in airport_coords:
+            x1, y1 = airport_coords[dep]
+            x2, y2 = airport_coords[arr]
+            color = route_colors[idx % len(route_colors)]
 
-# test section
+            plt.annotate(
+                "",
+                xy=(x2, y2),
+                xytext=(x1, y1),
+                arrowprops=dict(arrowstyle="->", color=color, lw=2.2, shrinkA=6, shrinkB=6),
+                zorder=5
+            )
+            mid_x, mid_y = (x1 + x2) / 2, (y1 + y2) / 2
+            plt.text(
+                mid_x, mid_y + 0.3,
+                f"Leg {idx + 1}: {flight.ID}\n({flight.DepartureTime}-{flight.ArrivalTime})",
+                fontsize=8, color=color, fontweight="bold", ha="center",
+                bbox=dict(boxstyle="round,pad=0.2", facecolor="white", edgecolor=color, alpha=0.85)
+            )
+
+    if not ac_flights:
+        subtitle = "No flights assigned (remained at base)"
+    else:
+        route_str = " -> ".join([ac_flights[0].DepartureAirport] + [f.ArrivalAirport for f in ac_flights])
+        subtitle = f"Route: {route_str}"
+
+    plt.title(f"Aircraft {selected_aircraft.callsign} ({selected_aircraft.type}) - {algorithm_name}\n{subtitle}")
+    plt.xlabel("Longitude")
+    plt.ylabel("Latitude")
+    plt.legend()
+    plt.grid(True, linestyle="--", alpha=0.5)
+    plt.margins(0.18)
+    plt.tight_layout()
+    plt.show()
+
+# Test section
 if __name__ == "__main__":
-    fleet = LoadAircrafts("Aircrafts.txt")
-    LoadInitialPositions(fleet, "AircraftInitialPositions_A.txt")
-    operations = LoadFlights("Operations.txt")
-    airports = LoadAirports("Airports.txt")
+    # Cambia "OY" por "BA" y "A" por "B" para probar cualquiera de las combinaciones
+    airline = LoadAirlineFromFolder("OY", position_variant="A")
+    PrintAirline(airline)
 
-    airline = Airline("Vueling", fleet, operations, airports)
+    assigned_a, unassigned_a = AssignAircraftsA(airline)
+    PrintAssignmentResults(assigned_a, unassigned_a, "ALGORITHM A")
 
-    assigned_A, unassigned_A = AssignFlightsA(airline)
-    print("Algorisme A -> Assignats:", len(assigned_A), "No assignats:", len(unassigned_A))
+    assigned_b, unassigned_b = AssignAircraftsB(airline)
+    PrintAssignmentResults(assigned_b, unassigned_b, "ALGORITHM B")
 
-    assigned_B, unassigned_B = AssignFlightsB(airline)
-    print("Algorisme B -> Assignats:", len(assigned_B), "No assignats:", len(unassigned_B))
+    # 1. Gráfico general de vuelos programados por hora
+    PlotFlights(airline)
 
-    PlotFlightsComparison(airline)
-    PlotAircraftRoutes(airline, "OY-PSC")
+    # 2. Gráfico comparativo: Programados vs. Algoritmo A vs. Algoritmo B
+    PlotFlightComparison(airline, assigned_a, assigned_b)
+
+    # 3. Mapa de ruta de un avión concreto (elige el primero asignado en B, o el primero de la flota)
+    if assigned_b:
+        sample_callsign = assigned_b[0][1].callsign
+        PlotAircraftRoute(airline, assigned_b, sample_callsign, "Algorithm B")
+    elif airline.fleet:
+        PlotAircraftRoute(airline, assigned_b, airline.fleet[0].callsign, "Algorithm B")
