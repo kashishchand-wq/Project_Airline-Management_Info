@@ -1,55 +1,35 @@
+import os
+
 class Flight:
-    def __init__(self, ID, DepartureAirport, ArrivalAirport, DepartureTime, ArrivalTime, Passangers, assigned_aircraft=None):
+    def __init__(self,ID,DepartureAirport,ArrivalAirport,DepartureTime,ArrivalTime,Passangers):
         self.ID = ID
         self.DepartureAirport = DepartureAirport
         self.ArrivalAirport = ArrivalAirport
         self.DepartureTime = DepartureTime
         self.ArrivalTime = ArrivalTime
         self.Passangers = Passangers
-        self.assigned_aircraft = assigned_aircraft
 
+def PrintFlight (flight):
+    print("ID: ", flight.ID)
+    print("DepartureAirport: ", flight.DepartureAirport)
+    print("ArrivalAirport: ", flight.ArrivalAirport)
+    print("DepartureTime: ", flight.DepartureTime)
+    print("ArrivalTime: ", flight.ArrivalTime)
+    print("Passangers: ", flight.Passangers)
 
-def PrintFlight(flight):
-    print("ID:", flight.ID)
-    print("DepartureAirport:", flight.DepartureAirport)
-    print("ArrivalAirport:", flight.ArrivalAirport)
-    print("DepartureTime:", flight.DepartureTime)
-    print("ArrivalTime:", flight.ArrivalTime)
-    print("Passangers:", flight.Passangers)
-    print("Assigned Aircraft:", flight.assigned_aircraft)
-
-
-def PrintFlights(flights):
-    for flight in flights:
-        PrintFlight(flight)
-
-
-def AddFlights(flights, flight):
-    flights.append(flight)
-
-
-def RemoveFlights(flights, flight_id):
-    for flight in flights:
-        if flight.ID == flight_id:
-            flights.remove(flight)
-            return 0
-    return -1
-
-
-def TimeToMinutes(time):
-    parts = time.strip().split(":")
-    if len(parts) != 2:
+def TimeToMinutes (time):
+# Converts and returns time hh:mm to minuts counted from 00:00
+    try:
+        h, m = time.strip().split(":")
+        hours, minutes = int(h), int(m)
+        if 0 <= hours < 24 and 0 <= minutes < 60:
+            return hours * 60 + minutes
         return -1
-    if not parts[0].isdigit() or not parts[1].isdigit():
+    except ValueError:
         return -1
-    hours = int(parts[0])
-    minutes = int(parts[1])
-    if 0 <= hours < 24 and 0 <= minutes < 60:
-        return hours * 60 + minutes
-    return -1
 
-
-def FlightDuration(flight):
+def FlightDuration (flight):
+# Returns the duration in minutes
     departure = TimeToMinutes(flight.DepartureTime)
     arrival = TimeToMinutes(flight.ArrivalTime)
     if departure == -1 or arrival == -1:
@@ -59,57 +39,72 @@ def FlightDuration(flight):
         duration += 24 * 60
     return duration
 
-
-def LoadFlights(filename):
+def LoadFlights (filename):
     flights = []
     try:
-        f = open(filename, "r")
-        lines = f.readlines()
-        f.close()
+        with open(filename, "r") as file:
+            for line in file:
+                data = line.strip().split()
+                if len(data) != 6:
+                    continue
 
-        for line in lines:
-            data = line.strip().split()
-            if len(data) == 6 and data[0] != "ID":
-                if ":" in data[1]:
-                    flight = Flight(data[0], data[3], data[4], data[1], data[2], int(data[5]))
+                flight_id = data[0]
+                try:
+                    passengers = int(data[5])
+                except ValueError:
+                    continue
+
+                # Detectar formato:
+                # Formato OY/BA: ID TIMD TIMA DEPT ARRV PASS
+                if ":" in data[1] and ":" in data[2]:
+                    departure_time = data[1]
+                    arrival_time = data[2]
+                    departure_airport = data[3]
+                    arrival_airport = data[4]
+
+                # Formato clásico: ID DEPT ARRV TIMD TIMA PASS
                 else:
-                    flight = Flight(data[0], data[1], data[2], data[3], data[4], int(data[5]))
+                    departure_airport = data[1]
+                    arrival_airport = data[2]
+                    departure_time = data[3]
+                    arrival_time = data[4]
+
+                # Comprobar horas usando el retorno de TimeToMinutes (-1 indica error)
+                dep_min = TimeToMinutes(departure_time)
+                arr_min = TimeToMinutes(arrival_time)
+                if dep_min == -1 or arr_min == -1 or passengers < 0:
+                    continue
+
+                flight = Flight(flight_id,departure_airport,arrival_airport,departure_time,arrival_time,passengers)
                 flights.append(flight)
     except FileNotFoundError:
         return []
     return flights
 
-
 def SaveFlights(flights, filename):
-    f = open(filename, "w")
-    f.write("ID TIMD TIMA DEPT ARRV PASS\n")
-    for fl in flights:
-        f.write(f"{fl.ID} {fl.DepartureTime} {fl.ArrivalTime} {fl.DepartureAirport} {fl.ArrivalAirport} {fl.Passangers}\n")
-    f.close()
+    with open(filename, "w") as file:
+        file.write("ID  TIMD TIMA DEPT ARRV PASS\n")
+        for flight in flights:
+            file.write(f"{flight.ID} {flight.DepartureTime} {flight.ArrivalTime} {flight.DepartureAirport} {flight.ArrivalAirport} {flight.Passangers}\n")
 
-
-def ResetAssignments(flights):
+def PrintFlights (flights):
     for flight in flights:
-        flight.assigned_aircraft = None
+        PrintFlight(flight)
+        print("-" * 20)
 
+def AddFlights (flights, flight):
+    flights.append(flight)
 
-def GetAssignedFlights(flights):
-    assigned = []
+def RemoveFlights (flights, flight_id):
     for flight in flights:
-        if flight.assigned_aircraft is not None:
-            assigned.append(flight)
-    return assigned
+        if flight.ID == flight_id:
+            flights.remove(flight)
+            return 0
+    return -1
 
-
-def GetUnassignedFlights(flights):
-    unassigned = []
-    for flight in flights:
-        if flight.assigned_aircraft is None:
-            unassigned.append(flight)
-    return unassigned
-
-
-# test section
+# Test section
 if __name__ == "__main__":
-    flights = LoadFlights("Operations.txt")
-    PrintFlights(flights)
+    folder = "OY"
+    loaded_flights = LoadFlights(os.path.join(folder, "Operations.txt"))
+    print(f"Vuelos cargados desde {folder}: {len(loaded_flights)}")
+    PrintFlights(loaded_flights[:3]) # [:3] quiere decir que coge los 3 primeros elementos de la lista
