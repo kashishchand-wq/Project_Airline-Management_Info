@@ -9,4 +9,4 @@ Link vídeo: https://youtu.be/hurda91ajKo
 
 # Versió 2
 
-Link vídeo:
+Link vídeo: https://youtu.be/FVD7-eaGsBk
