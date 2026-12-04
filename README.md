@@ -8,6 +8,7 @@ Aquesta entrega desenvolupa el codi en Python per a la gestió d'informació d'a
 Link vídeo: https://youtu.be/hurda91ajKo
 
 # Versió 2
+Aquesta entrega amplia l'aplicació per resoldre l'assignació diària dels avions disponibles als vols programats d'una aerolínia. El sistema incorpora la gestió d'aeroports amb les seves coordenades geogràfiques i amplia les classes 'Aircraft' i 'Flight' per registrar la ubicació de la flota i l'estat de cada operació, generant un nou fitxer amb la posició final dels aparells per a la jornada següent. El nucli del desenvolupament consisteix a implementar dos algoritmes d'assignació independents —un de vol únic diari i un altre que permet enllaçar fins a dos vols consecutius— segons la capacitat i la disponibilitat horària. Finalment, s'amplia la interfície gràfica en Tkinter per gestionar els nous processos, mostrar els vols assignats o descartats i integrar nous gràfics per comparar l'eficàcia horària d'ambdós algoritmes i visualitzar les rutes de cada avió sobre un mapa.
 
 Link vídeo: https://youtu.be/FVD7-eaGsBk
 
