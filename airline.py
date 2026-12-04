@@ -1,32 +1,40 @@
 import os
 import matplotlib.pyplot as plt
 from matplotlib.backends.backend_pdf import PdfPages
-from aircraft import Aircraft, PrintAircraft, PrintAircrafts, LoadAircrafts, SaveAircrafts, LoadAircraftsWithPositions
+from aircraft import Aircraft, PrintAircraft, SaveAircrafts, LoadAircraftsWithPositions
 from flight import Flight, PrintFlight, TimeToMinutes, FlightDuration, LoadFlights
 from airport import Airport, PrintAirport, LoadAirports
+
 
 class Airline:
     def __init__(self, name, fleet, operations, airports=None):
         self.name = name
         self.fleet = fleet
         self.operations = operations
-        self.airports = airports if airports is not None else []
+        if airports is not None:
+            self.airports = airports
+        else:
+            self.airports = []
+
 
 def MinutesToTime(total_minutes):
+    # Convierte minutos desde 00:00 a formato "HH:MM"
     total_minutes = int(total_minutes) % (24 * 60)
     hours = total_minutes // 60
     minutes = total_minutes % 60
     return f"{hours:02d}:{minutes:02d}"
 
+
 def LoadCosts(filename="costs.txt"):
+    # Valores por defecto si no se encuentra el archivo
     costs = {
         "TICKET": 120.0,
         "SALARY": 1500.0,
         "FUELPERMINUTE": 18.5
     }
     try:
-        with open(filename, "r", encoding="utf-8") as f:
-            for line in f:
+        with open(filename, "r", encoding="utf-8") as file:
+            for line in file:
                 parts = line.strip().split()
                 if len(parts) >= 2:
                     key = parts[0].upper()
@@ -34,10 +42,11 @@ def LoadCosts(filename="costs.txt"):
                         try:
                             costs[key] = float(parts[1])
                         except ValueError:
-                            pass
+                            continue
     except FileNotFoundError:
-        pass
+        return costs
     return costs
+
 
 def LoadAirlineFromFolder(folder_path, position_variant="A"):
     airline_name = os.path.basename(os.path.normpath(folder_path))
@@ -51,6 +60,7 @@ def LoadAirlineFromFolder(folder_path, position_variant="A"):
     airports = LoadAirports(ap_file)
 
     return Airline(airline_name, fleet, operations, airports)
+
 
 def PrintAirline(airline):
     print("=" * 25)
@@ -72,10 +82,17 @@ def PrintAirline(airline):
         PrintAirport(airport)
         print("-" * 20)
 
+
+def GetDepartureMinutes(flight):
+    # Función auxiliar sencilla para poder ordenar los vuelos por hora de salida
+    return TimeToMinutes(flight.DepartureTime)
+
+
 def AssignAircraftsA(airline):
+    # Algoritmo A: máximo 1 vuelo por avión al día
     assigned_flights = []
     unassigned_flights = []
-    used_callsigns = set()
+    used_callsigns = []
 
     for flight in airline.operations:
         assigned = False
@@ -84,7 +101,7 @@ def AssignAircraftsA(airline):
                     aircraft.location == flight.DepartureAirport and
                     aircraft.capacity >= flight.Passangers):
                 assigned_flights.append((flight, aircraft))
-                used_callsigns.add(aircraft.callsign)
+                used_callsigns.append(aircraft.callsign)
                 assigned = True
                 break
 
@@ -93,7 +110,9 @@ def AssignAircraftsA(airline):
 
     return assigned_flights, unassigned_flights
 
+
 def AssignAircraftsB(airline):
+    # Algoritmo B: hasta 2 vuelos por avión con margen de 2 horas (120 min) entre vuelos
     assigned_flights = []
     unassigned_flights = []
 
@@ -105,7 +124,7 @@ def AssignAircraftsB(airline):
             "available_from": 0
         }
 
-    sorted_flights = sorted(airline.operations, key=lambda f: TimeToMinutes(f.DepartureTime))
+    sorted_flights = sorted(airline.operations, key=GetDepartureMinutes)
 
     for flight in sorted_flights:
         dep_min = TimeToMinutes(flight.DepartureTime)
@@ -137,7 +156,9 @@ def AssignAircraftsB(airline):
 
     return assigned_flights, unassigned_flights
 
+
 def AssignAircraftsC(airline, max_delay=180):
+    # Algoritmo C: permite retrasar vuelos (hasta 180 min) para respetar las 2h de escala
     assigned_records = []
     unassigned_flights = []
 
@@ -149,7 +170,7 @@ def AssignAircraftsC(airline, max_delay=180):
             "available_from": 0
         }
 
-    sorted_flights = sorted(airline.operations, key=lambda f: TimeToMinutes(f.DepartureTime))
+    sorted_flights = sorted(airline.operations, key=GetDepartureMinutes)
 
     for flight in sorted_flights:
         dep_min = TimeToMinutes(flight.DepartureTime)
@@ -159,9 +180,9 @@ def AssignAircraftsC(airline, max_delay=180):
             continue
 
         best_aircraft = None
-        best_delay = None
+        best_delay = 0
 
-        # 1. Intentar asignar sin retraso
+        # 1. Primero buscamos si algún avión llega a tiempo (retraso = 0)
         for aircraft in airline.fleet:
             status = aircraft_status[aircraft.callsign]
             if (status["flights_count"] < 2 and
@@ -172,17 +193,17 @@ def AssignAircraftsC(airline, max_delay=180):
                 best_delay = 0
                 break
 
-        # 2. Si no llega a tiempo, buscar el menor retraso posible (<= max_delay)
+        # 2. Si ninguno llega a tiempo, buscamos el que necesite menor retraso (<= 180 min)
         if best_aircraft is None:
-            min_required_delay = max_delay + 1
+            min_delay = max_delay + 1
             for aircraft in airline.fleet:
                 status = aircraft_status[aircraft.callsign]
                 if (status["flights_count"] < 2 and
                         status["current_location"] == flight.DepartureAirport and
                         aircraft.capacity >= flight.Passangers):
                     needed_delay = status["available_from"] - dep_min
-                    if 0 < needed_delay <= max_delay and needed_delay < min_required_delay:
-                        min_required_delay = needed_delay
+                    if 0 < needed_delay <= max_delay and needed_delay < min_delay:
+                        min_delay = needed_delay
                         best_aircraft = aircraft
                         best_delay = needed_delay
 
@@ -206,31 +227,40 @@ def AssignAircraftsC(airline, max_delay=180):
 
     return assigned_records, unassigned_flights
 
-def _normalize_assignments(assigned_items):
-    normalized = []
+
+def FormatAssignments(assigned_items):
+    # Convierte el resultado de A, B o C al mismo formato de lista de diccionarios
+    formatted = []
     for item in assigned_items:
         if isinstance(item, dict):
-            normalized.append(item)
+            formatted.append(item)
         else:
             flight, aircraft = item
-            normalized.append({
+            formatted.append({
                 "flight": flight,
                 "aircraft": aircraft,
                 "delay": 0,
                 "new_dep": flight.DepartureTime,
                 "new_arr": flight.ArrivalTime
             })
-    return normalized
+    return formatted
+
+
+def GetAirportFee(airline, airport_code, custom_fees=None):
+    # Busca la tasa de un aeropuerto (primero en tasas editadas y luego en la lista)
+    if custom_fees and airport_code in custom_fees:
+        return custom_fees[airport_code]
+    for airport in airline.airports:
+        if airport.code == airport_code:
+            return airport.fee
+    return 350.0
+
 
 def CalculateProfit(airline, assigned_items, costs=None, custom_fees=None):
     if costs is None:
         costs = LoadCosts()
 
-    fee_map = {ap.code: ap.fee for ap in airline.airports}
-    if custom_fees:
-        fee_map.update(custom_fees)
-
-    records = _normalize_assignments(assigned_items)
+    records = FormatAssignments(assigned_items)
 
     total_revenue = 0.0
     total_salary = 0.0
@@ -238,15 +268,15 @@ def CalculateProfit(airline, assigned_items, costs=None, custom_fees=None):
     total_fees = 0.0
 
     for rec in records:
-        fl = rec["flight"]
-        dur = max(0, FlightDuration(fl))
-        dep_fee = fee_map.get(fl.DepartureAirport, 350.0)
-        arr_fee = fee_map.get(fl.ArrivalAirport, 350.0)
+        flight = rec["flight"]
+        duration = max(0, FlightDuration(flight))
+        dep_fee = GetAirportFee(airline, flight.DepartureAirport, custom_fees)
+        arr_fee = GetAirportFee(airline, flight.ArrivalAirport, custom_fees)
 
-        total_revenue += fl.Passangers * costs["TICKET"]
+        total_revenue += flight.Passangers * costs["TICKET"]
         total_salary += costs["SALARY"]
-        total_fuel += dur * costs["FUELPERMINUTE"]
-        total_fees += (dep_fee + arr_fee)
+        total_fuel += duration * costs["FUELPERMINUTE"]
+        total_fees += dep_fee + arr_fee
 
     total_expenses = total_salary + total_fuel + total_fees
     net_profit = total_revenue - total_expenses
@@ -261,18 +291,27 @@ def CalculateProfit(airline, assigned_items, costs=None, custom_fees=None):
         "net_profit": round(net_profit, 2)
     }
 
+
 def ExportAircraftPlanPDF(airline, aircraft_callsign, assigned_items, algorithm_name, costs, custom_fees, pdf_filename):
-    selected_ac = next((ac for ac in airline.fleet if ac.callsign == aircraft_callsign), None)
+    # Buscar el avión en la flota
+    selected_ac = None
+    for ac in airline.fleet:
+        if ac.callsign == aircraft_callsign:
+            selected_ac = ac
+            break
+
     if selected_ac is None:
         return False, "Avión no encontrado en la flota."
 
-    records = [r for r in _normalize_assignments(assigned_items) if r["aircraft"].callsign == aircraft_callsign]
-    if not records:
-        return False, f"El avión {aircraft_callsign} no tiene vuelos asignados en {algorithm_name}."
+    # Filtrar solo los vuelos asignados a este avión
+    all_records = FormatAssignments(assigned_items)
+    records = []
+    for rec in all_records:
+        if rec["aircraft"].callsign == aircraft_callsign:
+            records.append(rec)
 
-    fee_map = {ap.code: ap.fee for ap in airline.airports}
-    if custom_fees:
-        fee_map.update(custom_fees)
+    if len(records) == 0:
+        return False, f"El avión {aircraft_callsign} no tiene vuelos asignados en {algorithm_name}."
 
     with PdfPages(pdf_filename) as pdf:
         fig = plt.figure(figsize=(8.27, 11.69))
@@ -296,32 +335,39 @@ def ExportAircraftPlanPDF(airline, aircraft_callsign, assigned_items, algorithm_
 
         y = 0.695
         ax.add_patch(plt.Rectangle((0.075, y - 0.008), 0.85, 0.028, color="#e2e8f0"))
-        for x, h in zip(col_x, headers):
-            ax.text(x, y, h, fontsize=8.5, fontweight="bold", color="#1e293b")
+        for i in range(len(headers)):
+            ax.text(col_x[i], y, headers[i], fontsize=8.5, fontweight="bold", color="#1e293b")
 
         y -= 0.032
-        ac_rev, ac_cost = 0.0, 0.0
-        for idx, rec in enumerate(records):
+        ac_rev = 0.0
+        ac_cost = 0.0
+
+        for idx in range(len(records)):
+            rec = records[idx]
             fl = rec["flight"]
             dur = max(0, FlightDuration(fl))
+            dep_fee = GetAirportFee(airline, fl.DepartureAirport, custom_fees)
+            arr_fee = GetAirportFee(airline, fl.ArrivalAirport, custom_fees)
+
             rev = fl.Passangers * costs["TICKET"]
-            cost = costs["SALARY"] + dur * costs["FUELPERMINUTE"] + fee_map.get(fl.DepartureAirport, 350.0) + fee_map.get(fl.ArrivalAirport, 350.0)
+            cost = costs["SALARY"] + dur * costs["FUELPERMINUTE"] + dep_fee + arr_fee
             profit = rev - cost
             ac_rev += rev
             ac_cost += cost
 
+            delay_text = f"+{rec['delay']}m" if rec["delay"] > 0 else "0m"
             row_vals = [
                 f"#{idx + 1}",
                 fl.ID,
                 f"{fl.DepartureAirport}->{fl.ArrivalAirport}",
                 f"{fl.DepartureTime}-{fl.ArrivalTime}",
                 f"{rec['new_dep']}-{rec['new_arr']}",
-                f"+{rec['delay']}m" if rec["delay"] > 0 else "0m",
+                delay_text,
                 str(fl.Passangers),
                 f"{profit:,.0f} €"
             ]
-            for x, val in zip(col_x, row_vals):
-                ax.text(x, y, val, fontsize=8.5, color="#334155")
+            for i in range(len(col_x)):
+                ax.text(col_x[i], y, row_vals[i], fontsize=8.5, color="#334155")
             y -= 0.028
 
         y -= 0.03
@@ -336,20 +382,26 @@ def ExportAircraftPlanPDF(airline, aircraft_callsign, assigned_items, algorithm_
 
     return True, f"PDF generado correctamente en:\n{pdf_filename}"
 
+
 def GetEndOfDayFleet(airline, assigned_items):
-    end_locations = {ac.callsign: ac.location for ac in airline.fleet}
-    for rec in _normalize_assignments(assigned_items):
+    end_locations = {}
+    for ac in airline.fleet:
+        end_locations[ac.callsign] = ac.location
+
+    for rec in FormatAssignments(assigned_items):
         end_locations[rec["aircraft"].callsign] = rec["flight"].ArrivalAirport
 
-    return [
-        Aircraft(ac.callsign, ac.type, ac.capacity, end_locations[ac.callsign])
-        for ac in airline.fleet
-    ]
+    updated_fleet = []
+    for ac in airline.fleet:
+        updated_fleet.append(Aircraft(ac.callsign, ac.type, ac.capacity, end_locations[ac.callsign]))
+    return updated_fleet
+
 
 def SaveEndOfDayAircrafts(airline, assigned_items, filename):
     updated_fleet = GetEndOfDayFleet(airline, assigned_items)
     SaveAircrafts(updated_fleet, filename)
     return updated_fleet
+
 
 def CountFlightsPerHour(flights):
     hours = list(range(24))
@@ -365,6 +417,7 @@ def CountFlightsPerHour(flights):
             if departure < end and arrival > start:
                 flights_per_hour[hour] += 1
     return flights_per_hour
+
 
 # Test section
 if __name__ == "__main__":

@@ -81,10 +81,9 @@ def LoadAircraftsWithPositions(aircrafts_file, positions_file):
 
 # Test section
 if __name__ == "__main__":
-    # Prueba cargando desde carpeta OY (cambia a "BA" para probar la otra carpeta)
     folder = "OY"
-    ac_file = os.path.join(folder, "OY/Aircrafts.txt")
-    pos_a_file = os.path.join(folder, "OY/AircraftInitialPositions_A.txt")
+    ac_file = os.path.join(folder, "Aircrafts.txt")
+    pos_a_file = os.path.join(folder, "AircraftInitialPositions_A.txt")
 
     fleet_a = LoadAircraftsWithPositions(ac_file, pos_a_file)
     print(f"Flota cargada desde {folder} (Posiciones A):")
