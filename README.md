@@ -13,5 +13,10 @@ Aquesta entrega amplia l'aplicació per resoldre l'assignació diària dels avio
 Link vídeo: https://youtu.be/FVD7-eaGsBk
 
 # Versió 3
+Aquesta entrega optimitza l'assignació de la flota i incorpora l'anàlisi econòmica de les operacions de l'aerolínia. El sistema introdueix un tercer algoritme d'assignació (Algoritme C) que permet endarrerir la sortida d'un vol per garantir el marge mínim de dues hores entre escales i així maximitzar l'aprofitament d'un mateix avió. Per avaluar la rendibilitat de cada estratègia, l'aplicació integra la lectura de paràmetres econòmics des del fitxer 'costs.txt' i les taxes específiques de cada aeroport, calculant els beneficis nets a partir dels ingressos per passatger i les despeses de tripulació, combustible i taxes aeroportuàries. Finalment, s'amplia la interfície gràfica per mostrar comparativament el rendiment financer dels tres algoritmes i permetre l'exportació en format PDF del pla de vol diari detallat per a qualsevol avió seleccionat.
+
+Link vídeo:
+
+# Versió 4
 
 Link vídeo:
