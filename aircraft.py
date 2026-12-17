@@ -1,13 +1,13 @@
 import os
 
 class Aircraft:
-    def __init__(self, callsign, type, capacity, location):
-        self.callsign = callsign
-        self.type = type
-        self.capacity = capacity
-        self.location = location
+   def __init__(self, callsign, type, capacity, location):
+       self.callsign = callsign
+       self.type = type
+       self.capacity = capacity
+       self.location = location
 
-def PrintAircraft(aircraft):
+def PrintAircraft (aircraft):
     print("Callsign: ", aircraft.callsign)
     print("Type: ", aircraft.type)
     print("Capacity: ", aircraft.capacity)
