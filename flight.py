@@ -1,13 +1,14 @@
 import os
 
 class Flight:
-    def __init__(self,ID,DepartureAirport,ArrivalAirport,DepartureTime,ArrivalTime,Passangers):
+    def __init__(self,ID,DepartureAirport,ArrivalAirport,DepartureTime,ArrivalTime,Passangers,Delay=0):
         self.ID = ID
         self.DepartureAirport = DepartureAirport
         self.ArrivalAirport = ArrivalAirport
         self.DepartureTime = DepartureTime
         self.ArrivalTime = ArrivalTime
         self.Passangers = Passangers
+        self.Delay = Delay # Minutos de retraso aplicados (usado en Algoritmo C)
 
 def PrintFlight (flight):
     print("ID: ", flight.ID)
@@ -16,6 +17,8 @@ def PrintFlight (flight):
     print("DepartureTime: ", flight.DepartureTime)
     print("ArrivalTime: ", flight.ArrivalTime)
     print("Passangers: ", flight.Passangers)
+    if flight.delay > 0:
+        print("Delay (min): ", flight.Delay)
 
 def TimeToMinutes (time):
 # Converts and returns time hh:mm to minuts counted from 00:00
@@ -27,6 +30,13 @@ def TimeToMinutes (time):
         return -1
     except ValueError:
         return -1
+
+def MinutesToTime (minutes):
+# Converts minutes from 00:00 back to "HH:MM" format (modulo 24h)
+    minutes = int(minutes) % (24 * 60)
+    hours = minutes // 60
+    mins = minutes % 60
+    return f"{hours:02d}:{mins:02d}"
 
 def FlightDuration (flight):
 # Returns the duration in minutes
