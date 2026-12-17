@@ -83,6 +83,7 @@ def LoadAircraftsWithPositions(aircrafts_file, positions_file):
 
 # Test section
 if __name__ == "__main__":
+    # Prueba cargando desde carpeta OY (cambia a "BA" para probar la otra carpeta)
     folder = "OY"
     ac_file = os.path.join(folder, "Aircrafts.txt")
     pos_a_file = os.path.join(folder, "AircraftInitialPositions_A.txt")
