@@ -1,23 +1,20 @@
 import os
 
-
 class Airport:
-    def __init__(self, code, latitude, longitude, description="", fee=350.0):
+    def __init__(self, code, latitude, longitude, description="", tax=0.0):
         self.code = code
         self.latitude = float(latitude)
         self.longitude = float(longitude)
         self.description = description
-        self.fee = float(fee)
-
+        self.tax = float(tax)
 
 def PrintAirport(airport):
     print("ICAO Code: ", airport.code)
     print("Latitude:  ", airport.latitude)
     print("Longitude: ", airport.longitude)
-    print("Fee (€):   ", airport.fee)
+    print("Tax:       ", airport.tax)
     if airport.description:
         print("Name:      ", airport.description)
-
 
 def LoadAirports(filename):
     airports = []
@@ -35,53 +32,50 @@ def LoadAirports(filename):
                         lon_str, lat_str = parts[1].split(",")
                         longitude = float(lon_str)
                         latitude = float(lat_str)
-                        fee = 350.0
-                        desc_start = 2
+                        tax = 0.0
+                        description = ""
 
-                        # Si hay un tercer elemento numérico, lo leemos como tasa del aeropuerto
-                        if len(parts) >= 3:
+                        # Si hay palabras después de las coordenadas, las une con espacios; si no hay más palabras, deja ""
+                        # Comprobar si el último elemento es la tasa numérica
+                        if len(parts) > 2:
                             try:
-                                fee = float(parts[2])
-                                desc_start = 3
+                                tax = float(parts[-1])
+                                description = " ".join(parts[2:-1])
                             except ValueError:
-                                fee = 350.0
-                                desc_start = 2
+                                description = " ".join(parts[2:])
 
-                        # Si hay palabras después de las coordenadas/tasa, las une con espacios; si no hay más palabras, deja ""
-                        description = " ".join(parts[desc_start:]) if len(parts) > desc_start else ""
-                        airports.append(Airport(code, latitude, longitude, description, fee))
+                        airports.append(Airport(code, latitude, longitude, description, tax))
                     except ValueError:
                         continue
                 elif len(parts) >= 3:
                     try:
                         latitude = float(parts[1])
                         longitude = float(parts[2])
-                        fee = float(parts[3]) if len(parts) >= 4 else 350.0
-                        airports.append(Airport(code, latitude, longitude, "", fee))
+                        if len(parts) >= 4:
+                            tax = float(parts[3])
+                        else:
+                            tax = 0.0
+                        airports.append(Airport(code, latitude, longitude, "", tax))
                     except ValueError:
                         continue
     except FileNotFoundError:
         return []
     return airports
 
-
 def SaveAirports(airports, filename):
     with open(filename, "w") as file:
-        file.write("AIRP CoordinateLongitude,Latitude Fee Description\n")
+        file.write("AIRP CoordinateLongitude,Latitude Description Tax\n")
         for airport in airports:
             desc = f" {airport.description}" if airport.description else ""
-            file.write(f"{airport.code} {airport.longitude},{airport.latitude} {airport.fee}{desc}\n")
-
+            file.write(f"{airport.code} {airport.longitude},{airport.latitude}{desc} {airport.tax}\n")
 
 def PrintAirports(airports):
     for airport in airports:
         PrintAirport(airport)
         print("-" * 20)
 
-
 def AddAirports(airports, airport):
     airports.append(airport)
-
 
 def RemoveAirports(airports, code):
     for airport in airports:
@@ -90,15 +84,9 @@ def RemoveAirports(airports, code):
             return 0
     return -1
 
-
 # Test section
 if __name__ == "__main__":
-    print("Directorio actual:", os.getcwd())
-    print("Carpetas y archivos aquí:", os.listdir("."))
-
-    ruta = os.path.join("OY", "Airports.txt")
-    print("¿Existe OY/Airports.txt?:", os.path.exists(ruta))
-
-    loaded_airports = LoadAirports(ruta)
-    print(f"Aeropuertos cargados: {len(loaded_airports)}")
+    folder = "OY"
+    loaded_airports = LoadAirports(os.path.join(folder, "Airports.txt"))
+    print(f"Aeropuertos cargados desde {folder}: {len(loaded_airports)}")
     PrintAirports(loaded_airports[:3])
